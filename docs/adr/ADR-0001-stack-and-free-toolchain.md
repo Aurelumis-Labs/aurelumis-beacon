@@ -46,7 +46,7 @@ Constraints:
 | Data store | PostgreSQL |
 | Dashboards | Beacon console for role views. Grafana OSS for engineering dashboards |
 | Authentication | Microsoft Entra ID or GitHub OAuth. Directory groups map to roles. No local passwords |
-| Hosting | Local Docker Compose first. Azure Container Apps later, scale to zero, with budget alerts |
+| Hosting | Selectable deploy target (see 3.2): local Docker Compose, Azure Container Apps (full stack), or Netlify (static demo mode). Azure scales to zero and has budget alerts |
 | Infrastructure as code | Bicep |
 | CI/CD | GitHub Actions with OIDC to Azure. No stored cloud secrets |
 | Observability | OpenTelemetry, Prometheus, Grafana OSS. Azure Monitor basic tier when deployed |
@@ -65,6 +65,25 @@ Constraints:
 | DAST | OWASP ZAP baseline and API scan, Nuclei |
 | Test | pytest, Testcontainers, Schemathesis, Playwright (console smoke tests), promptfoo for prompt-injection tests |
 | Supply chain posture | OpenSSF Scorecard |
+
+### 3.2 Run modes and selectable deploy target
+
+Beacon runs in one of three modes, chosen by configuration (`BEACON_MODE`). The deploy workflow takes a `target` input, so the owner picks where each release goes.
+
+| Mode | What runs | Deploy target | Typical cost |
+|---|---|---|---|
+| `local` | Full stack with Docker Compose (Redpanda, Postgres, n8n, Grafana, app) | Developer machine | $0 |
+| `azure` | Full stack: Container Apps, Event Hubs (Kafka endpoint), Postgres, Key Vault, managed identity | Azure | Pay as you go, budget-capped, torn down after demos |
+| `demo` | Console with built-in sample data, exported as a static site. No Kafka, Postgres, LLM, authentication or real data | Netlify (or Azure Static Web Apps) | Free plan |
+
+Rules:
+
+1. **Netlify never hosts the real application.** Netlify serves static sites and serverless functions. Beacon needs a long-running API, a Kafka consumer, Postgres and an SSE stream, so only `demo` mode can go there.
+2. **The deploy workflow selects the target.** `workflow_dispatch` input `target` accepts `azure`, `netlify` or `both`. The Azure job uses OIDC and a protected environment with approval. The Netlify job runs only the static export.
+3. **Demo mode holds no secrets and no real data.** The build is checked in CI to confirm that it contains no API keys, endpoints or tokens.
+4. **The Netlify credential is a secret.** It is a scoped token stored as an environment-protected GitHub secret, rotated on a schedule, and used by the Netlify job only. This is the one place the "no stored secrets" goal does not hold, and it is accepted because the token can only deploy a static demo.
+5. **Deploys are on demand, not on every merge.** Netlify's free plan shares one credit pool across all projects in the account, including the portfolio site, so demo deploys must not exhaust it. Azure Static Web Apps is the fallback demo host if credits become a constraint.
+6. **Demo mode is tested in CI.** A Playwright smoke test runs against the exported site so the mode does not rot.
 
 ## 4. Alternatives considered
 
@@ -134,6 +153,8 @@ Each pillar gets its own ADR as the matching story is built.
 - Free-tier terms can change. Mitigated by keeping every vendor tool optional and by using open-source scanners as the gate.
 - HTMX and Jinja limit rich front-end interactions. Acceptable for v1.
 - Azure hosting is not free. Mitigated by local-first delivery, scale to zero and a budget alert before any deployment.
+- Three run modes add build and test surface. Mitigated by testing each mode in CI and keeping `demo` mode a thin layer over the same templates.
+- The Netlify deploy token is a stored secret. Mitigated by scoping it to the demo site, protecting the environment and rotating it.
 
 ## 8. Risks
 
