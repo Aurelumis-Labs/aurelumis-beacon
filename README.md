@@ -21,7 +21,7 @@ flowchart LR
     N8N[n8n routing and digest] --> OUT
 ```
 
-Full reasoning is in [ADR-0001](docs/adr/ADR-0001-stack-and-free-toolchain.md).
+Detailed diagrams (system, runtime flow, CI/CD and DevSecOps lifecycle, deploy modes) are in [docs/architecture.md](docs/architecture.md). Full reasoning is in [ADR-0001](docs/adr/ADR-0001-stack-and-free-toolchain.md).
 
 ## Run modes
 
