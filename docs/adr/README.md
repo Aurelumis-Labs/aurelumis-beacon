@@ -1,0 +1,9 @@
+# Architecture decision records
+
+Numbering uses four digits: ADR-0001, ADR-0002, and so on. Each ADR has a status of Proposed, Accepted, Superseded or Rejected.
+
+| ADR | Title | Status |
+|---|---|---|
+| [ADR-0001](ADR-0001-stack-and-free-toolchain.md) | Technology stack and zero-cost DevSecOps toolchain | Proposed |
+
+Planned: one ADR per Well-Architected pillar (security, reliability, cost optimization, operational excellence, performance efficiency), plus Kafka vs Event Hubs, n8n scope, and agent approval tiers.
