@@ -9,6 +9,9 @@ venv/
 .ruff_cache/
 .coverage
 htmlcov/
+beacon.db
+*.sqlite
+*.sqlite3
 dist/
 build/
 *.egg-info/
