@@ -5,8 +5,11 @@ deployment events through Kafka, triages failures with a Claude agent grounded i
 and runbooks, and reports DORA metrics by role. It is built on a zero-cost, open-source
 DevSecOps toolchain.
 
-> **Status:** early. Story KAN-106 (repo, CI and security baseline) is in progress.
-> The service currently exposes only `/health`.
+> **Status:** early, built in public. KAN-106 (repo, CI and security baseline) is done.
+> KAN-121 adds a signed GitHub webhook receiver that normalizes and persists events.
+> Kafka / Redpanda and Postgres + pgvector (KAN-122, KAN-123) are next.
+>
+> Endpoints today: `GET /health`, `POST /webhooks/github`, `GET /events`, `GET /events/{id}`.
 
 ## Architecture
 
@@ -43,6 +46,32 @@ pytest
 uvicorn app.main:app --reload
 curl http://localhost:8000/health
 ```
+
+## Ingesting events
+
+Beacon accepts signed GitHub webhooks, normalizes them and stores them. Storage is a
+small `EventStore` interface — SQLite for zero-setup local runs, swappable for Postgres
+later (KAN-122). See [ADR-0002](docs/adr/ADR-0002-event-ingestion.md).
+
+```bash
+export GITHUB_WEBHOOK_SECRET="dev-secret"
+export BEACON_DB_PATH="beacon.db"   # omit for an in-memory store
+uvicorn app.main:app --reload
+
+# in another shell: sign a sample event and post it
+BODY='{"action":"opened","repository":{"full_name":"Aurelumis-Labs/aurelumis-beacon"},"sender":{"login":"avinashpadaki1"}}'
+SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$GITHUB_WEBHOOK_SECRET" | sed 's/^.* //')"
+curl -s -X POST http://localhost:8000/webhooks/github \
+  -H "X-GitHub-Event: pull_request" \
+  -H "X-Hub-Signature-256: $SIG" \
+  -H "Content-Type: application/json" \
+  -d "$BODY"
+
+curl -s http://localhost:8000/events
+```
+
+Point a real GitHub webhook at `/webhooks/github` with the same secret and content type
+`application/json`. Requests with a missing or invalid signature are rejected with `401`.
 
 ## Layout
 
