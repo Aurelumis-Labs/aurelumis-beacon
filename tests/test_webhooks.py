@@ -89,3 +89,18 @@ def test_minimal_payload_summary(client):
     resp = client.post("/webhooks/github", content=body, headers=headers)
     assert resp.status_code == 200
     assert resp.json()["summary"] == "ping"
+
+
+def test_replayed_delivery_is_idempotent(client):
+    body = json.dumps({"action": "opened", "repository": {"full_name": "a/b"}}).encode()
+    headers = {
+        "X-Hub-Signature-256": _sign(body),
+        "X-GitHub-Event": "pull_request",
+        "X-GitHub-Delivery": "dup-1",
+    }
+    first = client.post("/webhooks/github", content=body, headers=headers)
+    second = client.post("/webhooks/github", content=body, headers=headers)
+    assert first.status_code == 200
+    assert second.status_code == 200
+    # Same delivery id replayed: still accepted, but only one row is stored.
+    assert len(client.get("/events").json()["events"]) == 1
