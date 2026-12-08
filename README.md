@@ -7,7 +7,9 @@ DevSecOps toolchain.
 
 > **Status:** early, built in public. KAN-106 (repo, CI and security baseline) is done.
 > KAN-121 adds a signed GitHub webhook receiver that normalizes and persists events.
-> Kafka / Redpanda and Postgres + pgvector (KAN-122, KAN-123) are next.
+> KAN-122 adds a Postgres + pgvector backend behind the storage interface and makes
+> ingestion idempotent on the delivery id. Kafka / Redpanda is deferred and reintroduced
+> later ([ADR-0003](docs/adr/ADR-0003-persistence-postgres-pgvector.md)).
 >
 > Endpoints today: `GET /health`, `POST /webhooks/github`, `GET /events`, `GET /events/{id}`.
 
@@ -50,8 +52,11 @@ curl http://localhost:8000/health
 ## Ingesting events
 
 Beacon accepts signed GitHub webhooks, normalizes them and stores them. Storage is a
-small `EventStore` interface — SQLite for zero-setup local runs, swappable for Postgres
-later (KAN-122). See [ADR-0002](docs/adr/ADR-0002-event-ingestion.md).
+small `EventStore` interface with two backends — SQLite for zero-setup local runs and
+Postgres + pgvector for shared/deployed runs — selected at runtime, no caller changes.
+Ingestion is idempotent on the GitHub delivery id, so replaying a webhook never creates a
+duplicate. See [ADR-0002](docs/adr/ADR-0002-event-ingestion.md) and
+[ADR-0003](docs/adr/ADR-0003-persistence-postgres-pgvector.md).
 
 ```bash
 export GITHUB_WEBHOOK_SECRET="dev-secret"
@@ -73,12 +78,36 @@ curl -s http://localhost:8000/events
 Point a real GitHub webhook at `/webhooks/github` with the same secret and content type
 `application/json`. Requests with a missing or invalid signature are rejected with `401`.
 
+## Run with Postgres (Docker Compose)
+
+For a shared, durable store, run the app against Postgres + pgvector. The database image
+ships the `vector` extension (provisioned now for retrieval later, KAN-109).
+
+```bash
+export GITHUB_WEBHOOK_SECRET="dev-secret"
+docker compose up --build
+# app on :8000, Postgres on :5432
+```
+
+Compose sets `BEACON_STORE=postgres` and `BEACON_DATABASE_URL` for the app. To point a
+local (non-Docker) process at Postgres instead of SQLite:
+
+```bash
+export BEACON_STORE=postgres
+export BEACON_DATABASE_URL="postgresql://beacon:beacon@localhost:5432/beacon"
+uvicorn app.main:app --reload
+```
+
+SQLite remains the default when `BEACON_STORE` is unset. Kafka / Redpanda is deferred
+([ADR-0003](docs/adr/ADR-0003-persistence-postgres-pgvector.md)).
+
 ## Layout
 
 ```
 app/        FastAPI service
 tests/      pytest suite
 docs/adr/   Architecture decision records
+db/init/    Postgres init (pgvector) for Docker Compose
 infra/      Bicep (later stories)
 .github/    CI, security workflows, Dependabot
 ```
